@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Navegador - Clone</title>
+  <style>
+    :root{
+      --bg:#0f1720;
+      --panel:#111827;
+      --muted:#9ca3af;
+      --accent:#06b6d4;
+      --btn:#0891b2;
+      --glass: rgba(255,255,255,0.03);
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: Inter, Arial, Helvetica, sans-serif;
+      background:var(--bg);
+      color:#fff;
+      height:100vh;
+      display:flex;
+      flex-direction:column;
+    }
+    header{
+      display:flex;
+      gap:8px;
+      align-items:center;
+      padding:10px;
+      background:linear-gradient(180deg,var(--panel),transparent);
+      border-bottom:1px solid rgba(255,255,255,0.03);
+    }
+    .controls {
+      display:flex;
+      gap:6px;
+      align-items:center;
+    }
+    button {
+      background:var(--glass);
+      color:var(--muted);
+      border:1px solid rgba(255,255,255,0.03);
+      padding:8px;
+      border-radius:8px;
+      cursor:pointer;
+      min-width:36px;
+    }
+    button:hover{ color:#fff; border-color: rgba(255,255,255,0.08); transform: translateY(-1px); }
+    .addr {
+      display:flex;
+      flex:1;
+      align-items:center;
+      gap:8px;
+    }
+    input[type="text"]{
+      flex:1;
+      padding:10px 12px;
+      border-radius:10px;
+      border: none;
+      outline: none;
+      background: rgba(255,255,255,0.03);
+      color: #fff;
+      font-size:15px;
+    }
+    .small {
+      font-size:12px;
+      color:var(--muted);
+      margin-left:6px;
+    }
+    #vista {
+      width:100%;
+      height:calc(100vh - 64px);
+      border:0;
+      background:#fff;
+    }
+    .right-actions { display:flex; gap:8px; align-items:center; margin-left:8px; }
+    footer { font-size:12px; color:var(--muted); padding:6px 10px; background:linear-gradient(0deg,transparent,var(--panel)); }
+    .status { flex:1; }
+    @media (max-width:700px){
+      header{flex-wrap:wrap;padding:8px}
+      .small{display:none}
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="controls">
+      <button id="btn-back" title="Atrás" onclick="irAtras()">◀</button>
+      <button id="btn-forward" title="Adelante" onclick="irAdelante()">▶</button>
+      <button id="btn-reload" title="Recargar" onclick="recargar()">⟳</button>
+    </div>
+
+    <div class="addr">
+      <input id="url" type="text" placeholder="Escribe una URL (ej: example.com) o búsqueda..." 
+             onkeydown="if(event.key==='Enter') cargar()" />
+      <button id="btn-go" onclick="cargar()">Ir</button>
+      <div class="right-actions">
+        <button title="Abrir en nueva pestaña" onclick="abrirNueva()">⤢</button>
+        <button title="Inicio" onclick="irHome()">🏠</button>
+      </div>
+    </div>
+
+    <div class="small">DuckDuckGo por defecto</div>
+  </header>
+
+  <iframe id="vista" src="https://duckduckgo.com" sandbox="allow-forms allow-scripts allow-same-origin allow-popups"></iframe>
+
+  <footer>
+    <span class="status" id="status">Listo</span>
+    <span id="hist-count"></span>
+  </footer>
+
+<script>
+  // Historial simple (solo registra cuando el usuario usa la barra)
+  const hist = [];
+  let histIndex = -1;
+  const iframe = document.getElementById('vista');
+  const status = document.getElementById('status');
+  const histCount = document.getElementById('hist-count');
+
+  // Normaliza la entrada: si es url la usa, si no -> búsqueda en DuckDuckGo
+  function prepararEntrada(text) {
+    text = (text||'').trim();
+    if (!text) return 'https://duckduckgo.com';
+    // Si parece una URL (contiene espacio no, o punto y no espacios)
+    const tieneEspacio = /\s/.test(text);
+    const pareceUrl = /\./.test(text) && !tieneEspacio;
+    if (pareceUrl) {
+      if (!/^https?:\/\//i.test(text)) text = 'https://' + text;
+      return text;
+    } else {
+      return 'https://duckduckgo.com/?q=' + encodeURIComponent(text);
+    }
+  }
+
+  // Cargar desde barra (y guardar en historial)
+  function cargar() {
+    const t = document.getElementById('url').value;
+    const url = prepararEntrada(t);
+    setUrl(url, true);
+  }
+
+  function setUrl(url, pushHistory = true) {
+    iframe.src = url;
+    status.textContent = 'Cargando: ' + short(url);
+    if (pushHistory) {
+      // Si navegamos desde un punto no final en historial, recortamos adelante
+      if (histIndex < hist.length - 1) {
+        hist.splice(histIndex + 1);
+      }
+      hist.push(url);
+      histIndex = hist.length - 1;
+      actualizarUI();
+    }
+  }
+
+  function irAtras() {
+    if (histIndex > 0) {
+      histIndex--;
+      iframe.src = hist[histIndex];
+      document.getElementById('url').value = hist[histIndex];
+      actualizarUI();
+    }
+  }
+  function irAdelante() {
+    if (histIndex < hist.length - 1) {
+      histIndex++;
+      iframe.src = hist[histIndex];
+      document.getElementById('url').value = hist[histIndex];
+      actualizarUI();
+    }
+  }
+  function recargar() {
+    // Intenta recargar la URL actual. Si el iframe está en un origen distinto, recarga reemplazando src.
+    if (iframe.contentWindow && typeof iframe.contentWindow.location.reload === 'function') {
+      try {
+        iframe.contentWindow.location.reload();
+      } catch (e) {
+        // No se puede acceder por cross-origin -> reemplazamos src
+        iframe.src = iframe.src;
+      }
+    } else {
+      iframe.src = iframe.src;
+    }
+    status.textContent = 'Recargando';
+  }
+  function abrirNueva() {
+    window.open(iframe.src || 'https://duckduckgo.com', '_blank');
+  }
+  function irHome() {
+    setUrl('https://duckduckgo.com', true);
+    document.getElementById('url').value = '';
+  }
+
+  function actualizarUI() {
+    document.getElementById('url').value = hist[histIndex] || '';
+    histCount.textContent = `Hist: ${histIndex+1}/${hist.length}`;
+    // botones
+    document.getElementById('btn-back').disabled = histIndex <= 0;
+    document.getElementById('btn-forward').disabled = histIndex >= hist.length - 1;
+    status.textContent = 'Listo: ' + (short(hist[histIndex] || ''));
+  }
+
+  function short(u){
+    if(!u) return '';
+    try {
+      const url = new URL(u);
+      return url.hostname + (url.pathname==='/'? '': url.pathname.substring(0,20));
+    } catch(e){ return u.substring(0,40) }
+  }
+
+  // Al cargar, inicilizamos home en historial
+  window.addEventListener('load', () => {
+    setUrl('https://duckduckgo.com', true);
+  });
+
+  // NOTA IMPORTANTE: por razones de seguridad, no podemos detectar todas las
+  // navegaciones internas del iframe si la página es de otro dominio.
+  // El historial aquí solo registra las URLs que el usuario cargue desde la barra.
+</script>
+
+</body>
+</html> paso por para ponerlo github
